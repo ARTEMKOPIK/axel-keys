@@ -71,8 +71,8 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
             label(p, pos2(field.left() + 18.0, field.center().y), Align2::LEFT_CENTER,
                   "Нажмите и попробуйте: привет как дела. Подсказку берёт Tab", regular(11.5), MUTED);
             let kb = Rect::from_min_size(pos2(field.right() - 66.0, field.top() + 12.0), vec2(48.0, 24.0));
-            p.rect_filled(kb, cr(6.0), Color32::from_rgb(34, 34, 43));
-            p.rect_stroke(kb, cr(6.0), Stroke::new(1.0, Color32::from_white_alpha(28)), StrokeKind::Inside);
+            p.rect_filled(kb, cr(6.0), if is_glass() { with_a(Color32::WHITE, 0.10) } else { Color32::from_rgb(34, 34, 43) });
+            p.rect_stroke(kb, cr(6.0), Stroke::new(1.0, Color32::from_white_alpha(if is_glass() { 62 } else { 28 })), StrokeKind::Inside);
             label(p, kb.center(), Align2::CENTER_CENTER, "Tab", medium(10.0), Color32::from_rgb(205, 205, 218));
         } else {
             label(p, pos2(field.left() + 18.0, field.center().y), Align2::LEFT_CENTER, "привет как", medium(13.0), TEXT);
@@ -111,8 +111,23 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
                 'О' => 1.0, 'С' => 0.72, 'Н' => 0.56, 'Л' => 0.25, 'Т' => 0.18, 'А' => 0.12, _ => 0.03,
             };
             let p = ui.painter();
+            if is_glass() {
+                let glow = with_a(Color32::from_rgb(92, 150, 255), 0.08 + 0.62 * prob);
+                if prob > 0.5 {
+                    p.rect_filled(rect.expand(3.0), cr(10.0), with_a(Color32::from_rgb(100, 156, 255), 0.18 * prob));
+                }
+                p.rect_filled(rect, cr(8.5), with_a(Color32::WHITE, 0.085 + 0.06 * prob));
+                p.rect_filled(rect, cr(8.5), with_a(Color32::from_rgb(92, 150, 255), 0.10 + 0.68 * prob));
+                p.rect_stroke(rect, cr(8.5), Stroke::new(1.0, Color32::from_white_alpha(42 + (prob * 110.0) as u8)), StrokeKind::Inside);
+                let hl = Rect::from_min_size(pos2(rect.left() + 8.0, rect.top() + 1.0), vec2(rect.width() - 16.0, 1.1));
+                p.rect_filled(hl, cr(1.0), Color32::from_white_alpha(if prob > 0.5 { 155 } else { 75 }));
+                label(p, rect.center(), Align2::CENTER_CENTER, &ch.to_string(), if prob > 0.5 { semibold(12.0) } else { medium(12.0) }, Color32::WHITE);
+                x += key_w + kgap;
+                continue;
+            }
             let base = Color32::from_rgb(29, 29, 37);
-            let mix = 0.18 + 0.72 * prob;
+            let mut mix = 0.18 + 0.72 * prob;
+            if prob > 0.5 { mix = mix.min(0.95); }
             let fill = Color32::from_rgb(
                 (base.r() as f32 + (146.0 - base.r() as f32) * mix) as u8,
                 (base.g() as f32 + (160.0 - base.g() as f32) * mix) as u8,
@@ -132,8 +147,12 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
     let space = Rect::from_min_size(pos2(kbcard.center().x - 145.0, row_y + 2.0), vec2(290.0, 30.0));
     {
         let p = ui.painter();
-        p.rect_filled(space, cr(8.0), Color32::from_rgb(27, 27, 34));
-        p.rect_stroke(space, cr(8.0), Stroke::new(1.0, Color32::from_white_alpha(13)), StrokeKind::Inside);
+        p.rect_filled(space, cr(8.0), if is_glass() { with_a(Color32::WHITE, 0.075) } else { Color32::from_rgb(27, 27, 34) });
+        p.rect_stroke(space, cr(8.0), Stroke::new(1.0, Color32::from_white_alpha(if is_glass() { 48 } else { 13 })), StrokeKind::Inside);
+        if is_glass() {
+            let hl = Rect::from_min_size(pos2(space.left() + 18.0, space.top() + 1.0), vec2(space.width() - 36.0, 1.0));
+            p.rect_filled(hl, cr(1.0), Color32::from_white_alpha(80));
+        }
     }
 
     // chart card
@@ -156,8 +175,14 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
         let top = chart.top() + 84.0 - h;
         let p = ui.painter();
         let bar = Rect::from_min_size(pos2(x, top), vec2(bar_w, h));
-        let col = if i == 5 { Color32::from_rgb(140, 151, 255) } else { Color32::from_rgb(72, 77, 120) };
+        let col = if is_glass() {
+            if i == 5 { with_a(Color32::from_rgb(92, 160, 255), 0.96) } else { with_a(Color32::from_rgb(150, 185, 255), 0.48) }
+        } else if i == 5 { Color32::from_rgb(140, 151, 255) } else { Color32::from_rgb(72, 77, 120) };
         p.rect_filled(bar, cr(6.0), col);
+        if is_glass() {
+            let hl = Rect::from_min_size(pos2(bar.left() + 4.0, bar.top() + 1.0), vec2(bar.width() - 8.0, 1.4));
+            p.rect_filled(hl, cr(1.0), Color32::from_white_alpha(100));
+        }
         label(p, pos2(x + bar_w * 0.5, chart.bottom() - 10.0), Align2::CENTER_CENTER, days[i], regular(9.5), MUTED);
     }
 }
@@ -173,6 +198,8 @@ fn draw_appearance(ui: &mut Ui, app: &mut App) {
         if pill(ui, rect, modes[i], app.theme_btn == i, 11.5) { app.theme_btn = i; }
         x += widths[i] + 8.0;
     }
+    let gb = Rect::from_min_size(pos2(X1 - 142.0, 86.0), vec2(142.0, 34.0));
+    if pill(ui, gb, "Liquid Glass", app.glass, 11.5) { app.glass = !app.glass; }
 
     // animation chips
     {
@@ -393,9 +420,15 @@ fn draw_correction(ui: &mut Ui, app: &mut App) {
         label(p, pos2(ax + 56.0, y), Align2::LEFT_CENTER, "прекрасно", semibold(25.0), TEXT);
         // pill
         let p2 = Rect::from_min_size(pos2(ex.right() - 112.0, ex.top() + 68.0), vec2(92.0, 28.0));
-        p.rect_filled(p2, cr(14.0), Color32::from_rgb(23, 46, 34));
-        p.rect_stroke(p2, cr(14.0), Stroke::new(1.0, Color32::from_rgb(48, 104, 72)), StrokeKind::Inside);
-        label(p, p2.center(), Align2::CENTER_CENTER, "исправлено", medium(10.5), Color32::from_rgb(133, 226, 165));
+        if is_glass() {
+            p.rect_filled(p2, cr(14.0), with_a(Color32::from_rgb(46, 190, 110), 0.22));
+            p.rect_stroke(p2, cr(14.0), Stroke::new(1.0, with_a(Color32::from_rgb(120, 235, 165), 0.62)), StrokeKind::Inside);
+            label(p, p2.center(), Align2::CENTER_CENTER, "исправлено", medium(10.5), Color32::from_rgb(162, 242, 188));
+        } else {
+            p.rect_filled(p2, cr(14.0), Color32::from_rgb(23, 46, 34));
+            p.rect_stroke(p2, cr(14.0), Stroke::new(1.0, Color32::from_rgb(48, 104, 72)), StrokeKind::Inside);
+            label(p, p2.center(), Align2::CENTER_CENTER, "исправлено", medium(10.5), Color32::from_rgb(133, 226, 165));
+        }
     }
     let tip = Rect::from_min_size(pos2(X0, 548.0), vec2(W, 58.0));
     {
@@ -451,8 +484,8 @@ fn draw_hints(ui: &mut Ui, app: &mut App) {
         label(p, pos2(demo.left() + 26.0 + typed_w, y), Align2::LEFT_CENTER, "дела?", semibold(26.0), DIM);
         p.rect_filled(Rect::from_min_size(pos2(demo.left() + 26.0 + typed_w - 2.0, y - 18.0), vec2(1.8, 36.0)), 0.0, ACCENT_BLUE);
         let key = Rect::from_min_size(pos2(demo.right() - 106.0, y - 20.0), vec2(80.0, 36.0));
-        p.rect_filled(key, cr(10.0), Color32::from_rgb(34, 34, 43));
-        p.rect_stroke(key, cr(10.0), Stroke::new(1.0, Color32::from_white_alpha(30)), StrokeKind::Inside);
+        p.rect_filled(key, cr(10.0), if is_glass() { with_a(Color32::WHITE, 0.10) } else { Color32::from_rgb(34, 34, 43) });
+        p.rect_stroke(key, cr(10.0), Stroke::new(1.0, Color32::from_white_alpha(if is_glass() { 62 } else { 30 })), StrokeKind::Inside);
         label(p, key.center(), Align2::CENTER_CENTER, "Tab", medium(13.0), TEXT);
         p.line_segment([pos2(demo.left() + 22.0, demo.top() + 126.0), pos2(demo.right() - 22.0, demo.top() + 126.0)], Stroke::new(1.0, Color32::from_white_alpha(10)));
         label(p, pos2(demo.left() + 22.0, demo.top() + 153.0), Align2::LEFT_CENTER, "Tab — принять", regular(11.0), MUTED);
@@ -568,9 +601,15 @@ fn draw_learning(ui: &mut Ui, app: &mut App) {
             let resp = interact_at(ui, rect).on_hover_cursor(CursorIcon::PointingHand);
             if resp.clicked() { remove = Some(i); }
             let p = ui.painter();
-            p.rect_filled(rect, cr(13.0), Color32::from_rgb(36, 36, 45));
-            p.rect_stroke(rect, cr(13.0), Stroke::new(1.0, Color32::from_white_alpha(22)), StrokeKind::Inside);
-            label(p, rect.center(), Align2::CENTER_CENTER, w, medium(10.5), Color32::from_rgb(226, 226, 236));
+            if is_glass() {
+                p.rect_filled(rect, cr(13.0), with_a(Color32::WHITE, 0.10));
+                p.rect_stroke(rect, cr(13.0), Stroke::new(1.0, Color32::from_white_alpha(58)), StrokeKind::Inside);
+                p.rect_filled(Rect::from_min_size(pos2(rect.left() + 12.0, rect.top() + 1.0), vec2(rect.width() - 24.0, 1.0)), cr(1.0), Color32::from_white_alpha(100));
+            } else {
+                p.rect_filled(rect, cr(13.0), Color32::from_rgb(36, 36, 45));
+                p.rect_stroke(rect, cr(13.0), Stroke::new(1.0, Color32::from_white_alpha(22)), StrokeKind::Inside);
+            }
+            label(p, rect.center(), Align2::CENTER_CENTER, w, medium(10.5), Color32::from_rgb(232, 236, 245));
             tx += ww + 8.0;
         }
     }

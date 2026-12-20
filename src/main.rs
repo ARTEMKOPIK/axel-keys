@@ -31,10 +31,11 @@ pub struct App {
     pub tray: bool,
     pub lang: usize,
     pub paused: bool,
+    pub glass: bool,
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, section: Section) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, section: Section, glass: bool) -> Self {
         install_fonts(&cc.egui_ctx);
         Self {
             section, troll: false, field_active: false,
@@ -48,7 +49,7 @@ impl App {
             remember: true, pretrain: true, waiting: 0,
             words: vec!["рофлянка", "тиммейтик", "читбук"],
             theme_btn: 0, anim: 0, color_idx: 0, hue: 0.60, sat: 0.80, intensity: 0.72,
-            start_win: true, tray: true, lang: 0, paused: false,
+            start_win: true, tray: true, lang: 0, paused: false, glass,
         }
     }
     pub fn accent(&self) -> Color32 {
@@ -72,11 +73,18 @@ fn install_fonts(ctx: &Context) {
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         ctx.set_visuals(Visuals::dark());
+        set_glass(self.glass);
+        let side_fill = if self.glass { Color32::TRANSPARENT } else { SIDE_BG };
+        let main_fill = if self.glass { Color32::TRANSPARENT } else { BG };
         SidePanel::left("sidebar").exact_width(230.0).resizable(false)
-            .frame(Frame::NONE.fill(SIDE_BG))
-            .show(ctx, |ui| draw_sidebar(ui, self));
-        CentralPanel::default().frame(Frame::NONE.fill(BG)).show(ctx, |ui| {
+            .frame(Frame::NONE.fill(side_fill))
+            .show(ctx, |ui| {
+                if self.glass { draw_glass_background(ui); }
+                draw_sidebar(ui, self);
+            });
+        CentralPanel::default().frame(Frame::NONE.fill(main_fill)).show(ctx, |ui| {
             let r = ui.max_rect();
+            if self.glass { draw_glass_background(ui); }
             draw_section(ui, self, r);
         });
     }
@@ -84,8 +92,10 @@ impl eframe::App for App {
 
 fn main() -> eframe::Result<()> {
     let mut section = Section::Main;
+    let mut glass = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
+        if a == "--glass" { glass = true; }
         if a == "--section" {
             section = match args.next().as_deref() {
                 Some("correction") => Section::Correction,
@@ -108,6 +118,6 @@ fn main() -> eframe::Result<()> {
     };
     eframe::run_native("Axel Keys", options, Box::new(move |cc| {
         cc.egui_ctx.set_pixels_per_point(1.0);
-        Ok(Box::new(App::new(cc, section)))
+        Ok(Box::new(App::new(cc, section, glass)))
     }))
 }

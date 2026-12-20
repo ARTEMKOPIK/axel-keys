@@ -1,5 +1,6 @@
 use eframe::egui::{self, *};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const BG: Color32 = Color32::from_rgb(14, 14, 17);
 pub const SIDE_BG: Color32 = Color32::from_rgb(15, 15, 19);
@@ -10,6 +11,63 @@ pub const TEXT: Color32 = Color32::from_rgb(244, 244, 247);
 pub const MUTED: Color32 = Color32::from_rgb(154, 154, 168);
 pub const DIM: Color32 = Color32::from_rgb(103, 103, 119);
 pub const ACCENT_BLUE: Color32 = Color32::from_rgb(117, 132, 255);
+
+static GLASS: AtomicBool = AtomicBool::new(false);
+pub fn set_glass(v: bool) { GLASS.store(v, Ordering::Relaxed); }
+pub fn is_glass() -> bool { GLASS.load(Ordering::Relaxed) }
+
+pub fn blob(p: &Painter, center: Pos2, radius: f32, color: Color32, strength: f32) {
+    let layers = 16;
+    for i in (1..=layers).rev() {
+        let t = i as f32 / layers as f32;
+        let r = radius * t;
+        p.circle_filled(center, r, with_a(color, strength * 0.036));
+    }
+}
+
+/// Paints the full liquid-glass backdrop in window coordinates.
+/// The painter clip decides whether the sidebar or the main panel sees it,
+/// so both panels can call this and get one continuous canvas.
+pub fn draw_glass_background(ui: &Ui) {
+    let p = ui.painter();
+    let full = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 660.0));
+    p.rect_filled(full, 0.0, Color32::from_rgb(8, 11, 20));
+    blob(p, pos2(120.0, 95.0), 390.0, Color32::from_rgb(54, 92, 255), 0.90);
+    blob(p, pos2(880.0, 180.0), 430.0, Color32::from_rgb(125, 68, 255), 0.72);
+    blob(p, pos2(105.0, 625.0), 370.0, Color32::from_rgb(0, 164, 184), 0.56);
+    blob(p, pos2(905.0, 595.0), 360.0, Color32::from_rgb(255, 74, 138), 0.42);
+    blob(p, pos2(520.0, 370.0), 330.0, Color32::from_rgb(37, 99, 235), 0.40);
+
+    // flowing liquid ribbons
+    let ribbons = [
+        (300.0_f32, 62.0_f32, 1.15_f32, 0.7_f32, Color32::from_rgb(96, 165, 250), 0.12_f32),
+        (430.0, 46.0, 1.65, 2.1, Color32::from_rgb(192, 132, 252), 0.10),
+        (545.0, 54.0, 1.30, 4.0, Color32::from_rgb(45, 212, 191), 0.08),
+        (190.0, 36.0, 1.80, 5.2, Color32::from_rgb(244, 114, 182), 0.07),
+    ];
+    for (base, amp, freq, phase, color, alpha) in ribbons {
+        let wave: Vec<Pos2> = (0..=80).map(|i| {
+            let t = i as f32 / 80.0;
+            let x = t * 1000.0;
+            let y = base + (t * freq * std::f32::consts::TAU + phase).sin() * amp
+                + (t * 2.4 + phase).cos() * amp * 0.28;
+            pos2(x, y)
+        }).collect();
+        p.add(Shape::line(wave.clone(), Stroke::new(26.0, with_a(color, alpha * 0.26))));
+        p.add(Shape::line(wave.clone(), Stroke::new(9.0, with_a(color, alpha * 0.55))));
+        p.add(Shape::line(wave, Stroke::new(1.6, with_a(Color32::from_rgb(235, 245, 255), alpha * 0.95))));
+    }
+
+    // fine specular dust
+    for i in 0..70 {
+        let fi = i as f32;
+        let x = (fi * 197.3 + 31.0) % 1000.0;
+        let y = (fi * 83.7 + 17.0) % 660.0;
+        let r = 0.6 + (i % 3) as f32 * 0.45;
+        let a = 0.10 + ((i * 13) % 7) as f32 * 0.025;
+        p.circle_filled(pos2(x, y), r, with_a(Color32::WHITE, a));
+    }
+}
 
 pub fn hsv(h: f32, s: f32, v: f32) -> Color32 {
     let h = (h.fract() + 1.0) % 1.0 * 6.0;
@@ -54,6 +112,34 @@ pub fn wrapped(p: &Painter, rect: Rect, s: &str, f: FontId, c: Color32) -> Rect 
 }
 
 pub fn card(p: &Painter, rect: Rect, radius: f32, fill: Color32, stroke: Color32) {
+    if is_glass() {
+        // soft drop shadow under the floating glass slab
+        p.rect_filled(rect.translate(vec2(0.0, 9.0)).expand(3.0), cr(radius + 3.0), Color32::from_black_alpha(30));
+        p.rect_filled(rect.translate(vec2(0.0, 4.0)).expand(1.5), cr(radius + 1.5), Color32::from_black_alpha(34));
+        // frosted translucent body: slightly denser for inputs/secondary cards
+        let denser = fill == CARD2 || fill.r() > 30;
+        let tint = if denser { Color32::from_rgb(225, 235, 255) } else { Color32::from_rgb(210, 224, 255) };
+        let base_a = if denser { 0.115 } else { 0.085 };
+        p.rect_filled(rect, cr(radius), with_a(tint, base_a));
+        // upper light sheen
+        let top_h = rect.height() * 0.46;
+        let top = Rect::from_min_size(rect.min + vec2(1.0, 1.0), vec2(rect.width() - 2.0, top_h));
+        p.rect_filled(top, cr(radius), with_a(Color32::WHITE, 0.055));
+        // lower cool depth
+        let bot = Rect::from_min_size(pos2(rect.left() + 1.0, rect.bottom() - top_h * 0.65), vec2(rect.width() - 2.0, top_h * 0.65 - 1.0));
+        p.rect_filled(bot, cr(radius), with_a(Color32::from_rgb(8, 16, 40), 0.10));
+        // double rounded rim: bright outer, dark inner refraction line
+        p.rect_stroke(rect, cr(radius), Stroke::new(1.15, Color32::from_white_alpha(58)), StrokeKind::Inside);
+        p.rect_stroke(rect.shrink(1.4), cr(radius - 1.0), Stroke::new(1.0, Color32::from_black_alpha(28)), StrokeKind::Inside);
+        // specular highlight along the top rim
+        let hl_w = (rect.width() - radius * 2.0).max(10.0);
+        let hl = Rect::from_min_size(pos2(rect.left() + radius, rect.top() + 1.0), vec2(hl_w, 1.4));
+        p.rect_filled(hl, cr(1.0), Color32::from_white_alpha(110));
+        // tiny brighter corner glints
+        let gl = Rect::from_min_size(pos2(rect.left() + 10.0, rect.top() + 1.0), vec2(22.0, 1.6));
+        p.rect_filled(gl, cr(1.0), Color32::from_white_alpha(180));
+        return;
+    }
     p.rect_filled(rect, cr(radius), fill);
     p.rect_stroke(rect, cr(radius), Stroke::new(1.0, stroke), StrokeKind::Inside);
     // faint top sheen
@@ -74,6 +160,17 @@ pub fn switch(ui: &mut Ui, rect: Rect, on: &mut bool) {
     let resp = interact_at(ui, rect).on_hover_cursor(CursorIcon::PointingHand);
     if resp.clicked() { *on = !*on; }
     let p = ui.painter();
+    if is_glass() {
+        let track = if *on { with_a(Color32::from_rgb(96, 142, 255), 0.92) } else { with_a(Color32::WHITE, 0.14) };
+        p.rect_filled(rect, cr(rect.height() * 0.5), track);
+        p.rect_stroke(rect, cr(rect.height() * 0.5), Stroke::new(1.0, Color32::from_white_alpha(if *on { 95 } else { 42 })), StrokeKind::Inside);
+        if *on { p.rect_filled(rect.expand(2.0), cr(rect.height() * 0.5 + 2.0), with_a(Color32::from_rgb(96, 142, 255), 0.16)); }
+        let r = (rect.height() * 0.5 - 3.0).max(4.0);
+        let x = if *on { rect.right() - r - 3.0 } else { rect.left() + r + 3.0 };
+        p.circle_filled(pos2(x, rect.center().y + 0.8), r + 1.0, Color32::from_black_alpha(55));
+        p.circle_filled(pos2(x, rect.center().y), r, Color32::WHITE);
+        return;
+    }
     let track = if *on { Color32::from_rgb(235, 235, 242) } else { Color32::from_rgb(42, 42, 52) };
     p.rect_filled(rect, cr(rect.height() * 0.5), track);
     if !*on { p.rect_stroke(rect, cr(rect.height() * 0.5), Stroke::new(1.0, Color32::from_white_alpha(16)), StrokeKind::Inside); }
@@ -85,6 +182,22 @@ pub fn switch(ui: &mut Ui, rect: Rect, on: &mut bool) {
 pub fn pill(ui: &mut Ui, rect: Rect, text: &str, active: bool, size: f32) -> bool {
     let resp = interact_at(ui, rect).on_hover_cursor(CursorIcon::PointingHand);
     let p = ui.painter();
+    if is_glass() {
+        if active {
+            p.rect_filled(rect.translate(vec2(0.0, 3.0)).expand(1.5), cr(rect.height() * 0.5 + 1.5), Color32::from_black_alpha(45));
+            p.rect_filled(rect, cr(rect.height() * 0.5), with_a(Color32::from_rgb(240, 247, 255), 0.92));
+            p.rect_filled(Rect::from_min_size(rect.min + vec2(8.0, 1.0), vec2(rect.width() - 16.0, 1.3)), cr(1.0), Color32::WHITE);
+            p.rect_stroke(rect, cr(rect.height() * 0.5), Stroke::new(1.0, Color32::from_white_alpha(160)), StrokeKind::Inside);
+        } else {
+            p.rect_filled(rect, cr(rect.height() * 0.5), with_a(Color32::WHITE, 0.075));
+            p.rect_stroke(rect, cr(rect.height() * 0.5), Stroke::new(1.0, Color32::from_white_alpha(42)), StrokeKind::Inside);
+            let hl = Rect::from_min_size(pos2(rect.left() + rect.height() * 0.45, rect.top() + 1.0), vec2(rect.width() - rect.height() * 0.9, 1.0));
+            p.rect_filled(hl, cr(1.0), Color32::from_white_alpha(80));
+        }
+        label(p, rect.center(), Align2::CENTER_CENTER, text, if active { semibold(size) } else { medium(size) },
+              if active { Color32::from_rgb(14, 20, 36) } else { Color32::from_rgb(224, 230, 244) });
+        return resp.clicked();
+    }
     let fill = if active { Color32::WHITE } else { CARD2 };
     let stroke = if active { Color32::TRANSPARENT } else { BORDER };
     p.rect_filled(rect, cr(rect.height() * 0.5), fill);
@@ -99,15 +212,21 @@ pub fn checkbox(ui: &mut Ui, rect: Rect, checked: &mut bool) {
     if resp.clicked() { *checked = !*checked; }
     let p = ui.painter();
     if *checked {
-        p.rect_filled(rect, cr(5.0), Color32::from_rgb(232, 232, 240));
+        if is_glass() {
+            p.rect_filled(rect.expand(1.5), cr(6.0), with_a(Color32::from_rgb(86, 140, 255), 0.18));
+            p.rect_filled(rect, cr(5.5), with_a(Color32::from_rgb(84, 138, 255), 0.95));
+            p.rect_stroke(rect, cr(5.5), Stroke::new(1.0, Color32::from_white_alpha(110)), StrokeKind::Inside);
+        } else {
+            p.rect_filled(rect, cr(5.0), Color32::from_rgb(232, 232, 240));
+        }
         let c = rect.center();
         let pts = vec![
             pos2(c.x - 4.2, c.y + 0.2), pos2(c.x - 1.2, c.y + 3.2), pos2(c.x + 4.8, c.y - 3.2)
         ];
-        p.add(Shape::line(pts, Stroke::new(1.8, Color32::from_rgb(14, 14, 17))));
+        p.add(Shape::line(pts, Stroke::new(1.9, Color32::WHITE)));
     } else {
-        p.rect_filled(rect, cr(5.0), Color32::from_rgb(28, 28, 35));
-        p.rect_stroke(rect, cr(5.0), Stroke::new(1.0, Color32::from_white_alpha(36)), StrokeKind::Inside);
+        p.rect_filled(rect, cr(5.0), if is_glass() { with_a(Color32::WHITE, 0.08) } else { Color32::from_rgb(28, 28, 35) });
+        p.rect_stroke(rect, cr(5.0), Stroke::new(1.0, Color32::from_white_alpha(if is_glass() { 70 } else { 36 })), StrokeKind::Inside);
     }
 }
 
@@ -118,6 +237,18 @@ pub fn button(ui: &mut Ui, rect: Rect, text: &str, kind: BtnKind) -> bool {
         BtnKind::Neutral => (CARD2, Color32::from_white_alpha(28), TEXT),
         BtnKind::Danger => (Color32::from_rgb(46, 24, 28), Color32::from_rgb(118, 54, 62), Color32::from_rgb(255, 174, 180)),
     };
+    if is_glass() {
+        let (gl_fill, gl_stroke, gl_text) = match kind {
+            BtnKind::Neutral => (with_a(Color32::WHITE, 0.10), Color32::from_white_alpha(60), Color32::WHITE),
+            BtnKind::Danger => (with_a(Color32::from_rgb(255, 86, 110), 0.20), with_a(Color32::from_rgb(255, 126, 145), 0.60), Color32::from_rgb(255, 205, 212)),
+        };
+        p.rect_filled(rect, cr(rect.height() * 0.5), gl_fill);
+        p.rect_stroke(rect, cr(rect.height() * 0.5), Stroke::new(1.0, gl_stroke), StrokeKind::Inside);
+        let hl = Rect::from_min_size(pos2(rect.left() + rect.height() * 0.45, rect.top() + 1.0), vec2(rect.width() - rect.height() * 0.9, 1.0));
+        p.rect_filled(hl, cr(1.0), Color32::from_white_alpha(85));
+        label(p, rect.center(), Align2::CENTER_CENTER, text, semibold(12.0), gl_text);
+        return resp.clicked();
+    }
     p.rect_filled(rect, cr(rect.height() * 0.5), fill);
     p.rect_stroke(rect, cr(rect.height() * 0.5), Stroke::new(1.0, stroke), StrokeKind::Inside);
     label(p, rect.center(), Align2::CENTER_CENTER, text, medium(12.0), tc);
@@ -160,7 +291,8 @@ pub fn slider(ui: &mut Ui, rect: Rect, value: &mut f32, hue_mode: bool, accent: 
     }
     let hx = lerp(rect.left()..=rect.right(), *value);
     let hc = pos2(hx, rect.center().y);
-    p.circle_filled(hc + vec2(0.0, 1.5), 9.0, Color32::from_black_alpha(90));
+    p.circle_filled(hc + vec2(0.0, 2.0), if is_glass() { 11.0 } else { 9.0 }, Color32::from_black_alpha(if is_glass() { 85 } else { 90 }));
+    if is_glass() { p.circle_filled(hc, 10.0, with_a(accent, 0.22)); }
     p.circle_filled(hc, 8.0, Color32::WHITE);
     p.circle_stroke(hc, 8.0, Stroke::new(1.0, Color32::from_black_alpha(40)));
     changed
@@ -219,8 +351,16 @@ pub fn draw_icon(p: &Painter, kind: usize, c: Pos2, col: Color32) {
 pub fn draw_sidebar(ui: &mut Ui, app: &mut crate::App) {
     let p = ui.painter();
     let r = ui.max_rect();
-    // divider
-    p.line_segment([pos2(r.right() - 0.5, 0.0), pos2(r.right() - 0.5, r.bottom())], Stroke::new(1.0, Color32::from_white_alpha(12)));
+    if is_glass() {
+        // smoked glass rail over the shared backdrop
+        p.rect_filled(Rect::from_min_size(pos2(0.0, 0.0), vec2(230.0, 660.0)), 0.0, with_a(Color32::from_rgb(10, 14, 28), 0.38));
+        p.rect_filled(Rect::from_min_size(pos2(0.0, 0.0), vec2(229.0, 660.0)), 0.0, with_a(Color32::from_rgb(165, 190, 255), 0.045));
+        p.line_segment([pos2(r.right() - 0.7, 0.0), pos2(r.right() - 0.7, r.bottom())], Stroke::new(1.4, Color32::from_white_alpha(48)));
+        p.line_segment([pos2(r.right() - 2.0, 0.0), pos2(r.right() - 2.0, r.bottom())], Stroke::new(1.0, Color32::from_black_alpha(70)));
+    } else {
+        // divider
+        p.line_segment([pos2(r.right() - 0.5, 0.0), pos2(r.right() - 0.5, r.bottom())], Stroke::new(1.0, Color32::from_white_alpha(12)));
+    }
     // logo
     let logo = Rect::from_min_size(pos2(20.0, 24.0), vec2(38.0, 38.0));
     p.rect_filled(logo, cr(11.0), Color32::WHITE);
@@ -246,8 +386,15 @@ pub fn draw_sidebar(ui: &mut Ui, app: &mut crate::App) {
         if resp.clicked() { app.section = *sec; }
         let p = ui.painter();
         if active {
-            p.rect_filled(rect, cr(10.0), Color32::from_rgba_unmultiplied(255, 255, 255, 26));
-            p.rect_stroke(rect, cr(10.0), Stroke::new(1.0, Color32::from_white_alpha(20)), StrokeKind::Inside);
+            if is_glass() {
+                p.rect_filled(rect.translate(vec2(0.0, 3.0)).expand(1.0), cr(11.0), Color32::from_black_alpha(36));
+                p.rect_filled(rect, cr(11.0), with_a(Color32::from_rgb(205, 222, 255), 0.17));
+                p.rect_filled(Rect::from_min_size(rect.min + vec2(12.0, 1.0), vec2(rect.width() - 24.0, 1.2)), cr(1.0), Color32::from_white_alpha(120));
+                p.rect_stroke(rect, cr(11.0), Stroke::new(1.1, Color32::from_white_alpha(62)), StrokeKind::Inside);
+            } else {
+                p.rect_filled(rect, cr(10.0), Color32::from_rgba_unmultiplied(255, 255, 255, 26));
+                p.rect_stroke(rect, cr(10.0), Stroke::new(1.0, Color32::from_white_alpha(20)), StrokeKind::Inside);
+            }
         } else if resp.hovered() {
             p.rect_filled(rect, cr(10.0), Color32::from_white_alpha(7));
         }
