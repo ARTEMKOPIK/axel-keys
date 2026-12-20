@@ -1,5 +1,6 @@
 use eframe::egui::{self, *};
 use crate::{App, Section};
+use crate::update;
 use crate::ui_kit::*;
 
 const X0: f32 = 258.0;
@@ -36,6 +37,18 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
     let right = Rect::from_min_size(pos2(seg.center().x + 0.5, seg.top() + 3.0), vec2(75.0, 28.0));
     if pill(ui, left, "Общий", !app.troll, 11.5) { app.troll = false; }
     if pill(ui, right, "Тролль", app.troll, 11.5) { app.troll = true; }
+
+    // подсказка о доступном обновлении
+    if let Some(v) = app.upd.snapshot().update_version() {
+        let b = Rect::from_min_size(pos2(X1 - 224.0, 60.0), vec2(224.0, 24.0));
+        let resp = interact_at(ui, b).on_hover_cursor(CursorIcon::PointingHand);
+        let p = ui.painter();
+        let fill = if resp.hovered() { with_a(ACCENT_BLUE, 0.22) } else { with_a(ACCENT_BLUE, 0.13) };
+        p.rect_filled(b, cr(12.0), fill);
+        p.rect_stroke(b, cr(12.0), Stroke::new(1.0, with_a(ACCENT_BLUE, 0.55)), StrokeKind::Inside);
+        label(p, b.center(), Align2::CENTER_CENTER, &format!("Доступна версия {v}"), medium(11.0), Color32::from_rgb(196, 204, 255));
+        if resp.clicked() { app.section = Section::System; }
+    }
 
     // stat cards
     let stats = [
@@ -682,12 +695,97 @@ fn draw_system(ui: &mut Ui, app: &mut App) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
-    let bottom = Rect::from_min_size(pos2(X0, 468.0), vec2(W, 46.0));
+    // Обновления
+    let ust = app.upd.snapshot();
+    let uc = Rect::from_min_size(pos2(X0, 468.0), vec2(W, 172.0));
     {
         let p = ui.painter();
-        label(p, pos2(bottom.left() + 4.0, bottom.center().y), Align2::LEFT_CENTER,
-              "Все данные хранятся только на этом компьютере.", regular(10.5), DIM);
-        label(p, pos2(bottom.right() - 4.0, bottom.center().y), Align2::RIGHT_CENTER,
-              &format!("Сборка {} · Windows / Linux", env!("CARGO_PKG_VERSION")), regular(10.5), DIM);
+        card(p, uc, 16.0, CARD, BORDER);
+        label(p, pos2(uc.left() + 20.0, uc.top() + 24.0), Align2::LEFT_CENTER, "Обновления", semibold(13.5), TEXT);
+        if let Some(ts) = ust.last_check {
+            let when = relative_time(ts);
+            label(p, pos2(uc.left() + 20.0, uc.top() + 44.0), Align2::LEFT_CENTER,
+                  &format!("Последняя проверка: {when}"), regular(10.0), DIM);
+        }
     }
+    let busy = matches!(ust.status, update::Status::Checking | update::Status::Downloading(_));
+    let chk = Rect::from_min_size(pos2(uc.right() - 140.0, uc.top() + 10.0), vec2(120.0, 30.0));
+    if button(ui, chk, if busy { "Проверяю…" } else { "Проверить" }, BtnKind::Neutral) && !busy {
+        app.upd.check_now(ui.ctx());
+    }
+    let (status_text, status_col) = match &ust.status {
+        update::Status::Idle => ("Проверка ещё не выполнялась".to_string(), MUTED),
+        update::Status::Checking => ("Проверяю обновления…".to_string(), MUTED),
+        update::Status::UpToDate => (format!("У вас последняя версия — {}", update::CURRENT_VERSION), MUTED),
+        update::Status::Available(i) => (format!("Доступна версия {}", i.version), ACCENT_BLUE),
+        update::Status::Downloading(p) => (format!("Загрузка обновления… {}%", (p * 100.0).round() as i32), ACCENT_BLUE),
+        update::Status::Ready { version, .. } => (format!("Версия {version} готова к установке"), ACCENT_BLUE),
+        update::Status::Failed(e) => {
+            let mut t: String = e.chars().take(76).collect();
+            if e.chars().count() > 76 { t.push('…'); }
+            (format!("Ошибка: {t}"), Color32::from_rgb(255, 152, 156))
+        }
+    };
+    {
+        let p = ui.painter();
+        label(p, pos2(uc.left() + 20.0, uc.top() + 66.0), Align2::LEFT_CENTER, &status_text, medium(11.5), status_col);
+        if let update::Status::Downloading(pr) = &ust.status {
+            let bar = Rect::from_min_size(pos2(uc.left() + 20.0, uc.top() + 80.0), vec2(W - 40.0, 4.0));
+            p.rect_filled(bar, cr(2.0), Color32::from_white_alpha(18));
+            let mut fill = bar;
+            fill.set_width((bar.width() * pr.clamp(0.0, 1.0)).max(4.0));
+            p.rect_filled(fill, cr(2.0), ACCENT_BLUE);
+        }
+        let notes = match &ust.status {
+            update::Status::Available(i) => i.notes.clone(),
+            update::Status::Ready { version, .. } => {
+                if version.is_empty() { String::new() } else { ust.notes.clone() }
+            }
+            _ => String::new(),
+        };
+        if !notes.trim().is_empty() && !busy {
+            let clean: String = notes.lines().filter(|l| !l.trim().is_empty()).take(2).collect::<Vec<_>>().join(" · ");
+            let mut t: String = clean.chars().take(120).collect();
+            if clean.chars().count() > 120 { t.push('…'); }
+            label(p, pos2(uc.left() + 20.0, uc.top() + 80.0), Align2::LEFT_CENTER, &t, regular(10.0), MUTED);
+        }
+    }
+    if let update::Status::Ready { .. } = &ust.status {
+        let go = Rect::from_min_size(pos2(uc.left() + 20.0, uc.top() + 104.0), vec2(196.0, 32.0));
+        if button(ui, go, "Перезапустить и обновить", BtnKind::Neutral) {
+            let s = app.upd.snapshot();
+            if let update::Status::Ready { path, .. } = s.status {
+                let _ = update::spawn_apply_helper(&path);
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+    {
+        let auto_r = Rect::from_min_size(pos2(uc.right() - 58.0, uc.top() + 109.0), vec2(40.0, 22.0));
+        let mut auto_on = ust.auto_update;
+        if switch(ui, auto_r, &mut auto_on) {
+            app.upd.set_auto_update(auto_on);
+        }
+        let p = ui.painter();
+        label(p, pos2(auto_r.left() - 10.0, auto_r.center().y), Align2::RIGHT_CENTER,
+              "Устанавливать автоматически", medium(11.5), MUTED);
+    }
+    let bottom_y = 650.0;
+    {
+        let p = ui.painter();
+        label(p, pos2(X0 + 4.0, bottom_y), Align2::LEFT_CENTER,
+              "Все данные хранятся только на этом компьютере.", regular(10.0), DIM);
+        label(p, pos2(X1 - 4.0, bottom_y), Align2::RIGHT_CENTER,
+              &format!("Сборка {} · Windows / Linux", env!("CARGO_PKG_VERSION")), regular(10.0), DIM);
+    }
+}
+
+fn relative_time(ts: i64) -> String {
+    let now = update::now_ts();
+    let d = (now - ts).max(0);
+    if d < 60 { "только что".to_string() }
+    else if d < 3600 { format!("{} мин назад", d / 60) }
+    else if d < 86400 { format!("{} ч назад", d / 3600) }
+    else { format!("{} дн назад", d / 86400) }
+}
 }

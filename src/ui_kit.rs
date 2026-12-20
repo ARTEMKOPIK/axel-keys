@@ -379,6 +379,7 @@ pub fn draw_sidebar(ui: &mut Ui, app: &mut crate::App) {
         ("Система", crate::Section::System, 6),
     ];
     let start_y = 98.0;
+    let has_update = app.upd.snapshot().has_update();
     for (i, (name, sec, icon)) in items.iter().enumerate() {
         let rect = Rect::from_min_size(pos2(12.0, start_y + i as f32 * 40.0), vec2(206.0, 34.0));
         let active = app.section == *sec;
@@ -402,6 +403,9 @@ pub fn draw_sidebar(ui: &mut Ui, app: &mut crate::App) {
         draw_icon(p, *icon, c, if active { TEXT } else { MUTED });
         label(p, pos2(58.0, rect.center().y - 0.3), Align2::LEFT_CENTER, name, medium(12.5),
               if active { TEXT } else { Color32::from_rgb(170, 170, 184) });
+        if *sec == crate::Section::System && has_update {
+            p.circle_filled(pos2(rect.right() - 16.0, rect.center().y), 3.5, ACCENT_BLUE);
+        }
     }
     let note = "Всё считается на этом\nкомпьютере, без сети";
     let mut y = r.bottom() - 62.0;

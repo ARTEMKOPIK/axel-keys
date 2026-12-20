@@ -102,3 +102,36 @@ jobs:
             --notes "Сборка $VER. Один exe: AxelKeys.exe" \
             --generate-notes || \
           gh release upload "$TAG" "dist/AxelKeys.exe" --clobber
+
+      - name: Publish latest.json
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.bump.outputs.tag }}
+          VER: ${{ needs.bump.outputs.version }}
+        run: |
+          set -e
+          export SIZE=$(stat -c %s dist/AxelKeys.exe)
+          export SHA=$(sha256sum dist/AxelKeys.exe | cut -d' ' -f1)
+          export BODY=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .body || true)
+          if command -v python >/dev/null 2>&1; then PY=python; else PY=python3; fi
+          $PY - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = os.environ["TAG"]
+          data = {
+              "version": os.environ["VER"],
+              "tag": tag,
+              "url": f"https://github.com/{repo}/releases/download/{tag}/AxelKeys.exe",
+              "size": int(os.environ["SIZE"]),
+              "sha256": os.environ["SHA"].strip().lower(),
+              "notes": (os.environ.get("BODY") or "").strip(),
+              "published_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+          with open("dist/latest.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          print(json.dumps(data, ensure_ascii=False)[:400])
+          PY
+          cat dist/latest.json
+          gh release upload "$TAG" dist/latest.json --repo "$GITHUB_REPOSITORY" --clobber

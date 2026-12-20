@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 mod ui_kit;
 mod sections;
+mod update;
 use ui_kit::*;
 use sections::draw_section;
 
@@ -34,6 +35,7 @@ pub struct App {
     pub lang: usize,
     pub paused: bool,
     pub glass: bool,
+    pub upd: update::Updater,
 }
 
 impl App {
@@ -52,6 +54,7 @@ impl App {
             words: vec!["рофлянка", "тиммейтик", "читбук"],
             theme_btn: 0, anim: 0, color_idx: 0, hue: 0.60, sat: 0.80, intensity: 0.72,
             start_win: true, tray: true, lang: 0, paused: false, glass,
+            upd: update::Updater::new(),
         }
     }
     pub fn accent(&self) -> Color32 {
@@ -76,6 +79,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         ctx.set_visuals(Visuals::dark());
         set_glass(self.glass);
+        self.upd.start(ctx);
         ctx.set_transform_layer(LayerId::background(), TSTransform::from_translation(vec2(0.0, TITLE_H)));
         let side_fill = if self.glass { Color32::TRANSPARENT } else { SIDE_BG };
         let main_fill = if self.glass { Color32::TRANSPARENT } else { BG };
@@ -92,9 +96,29 @@ impl eframe::App for App {
         });
         draw_titlebar(ctx);
     }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        let s = self.upd.snapshot();
+        if s.auto_update {
+            if let update::Status::Ready { path, .. } = s.status {
+                let _ = update::spawn_apply_helper(&path);
+            }
+        }
+    }
 }
 
 fn main() -> eframe::Result<()> {
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    if all.iter().any(|a| a == "--check-update") {
+        update::cli_check();
+        std::process::exit(0);
+    }
+    if let Some(i) = all.iter().position(|a| a == "--apply-update") {
+        let pid: u32 = all.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or(0);
+        let path = all.get(i + 2).cloned().unwrap_or_default();
+        std::process::exit(update::run_apply_helper(pid, std::path::Path::new(&path)));
+    }
+    update::cleanup_old_exe();
     let mut section = Section::Main;
     let mut glass = false;
     let mut args = std::env::args().skip(1);
