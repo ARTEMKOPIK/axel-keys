@@ -410,3 +410,77 @@ pub fn draw_sidebar(ui: &mut Ui, app: &mut crate::App) {
         y += 15.0;
     }
 }
+
+/// Height of the custom window title bar. The app content below is drawn
+/// in the background layer, shifted down by this amount.
+pub const TITLE_H: f32 = 40.0;
+
+/// Custom frameless title bar: drag to move the window, minimize and close.
+pub fn draw_titlebar(ctx: &Context) {
+    let bar = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, TITLE_H));
+    let glass = is_glass();
+    egui::Area::new(Id::new("axel_titlebar"))
+        .order(Order::Foreground)
+        .fixed_pos(pos2(0.0, 0.0))
+        .movable(false)
+        .show(ctx, |ui| {
+            let p = ui.painter().clone();
+            let (line, _) = if glass {
+                p.rect_filled(bar, 0.0, with_a(Color32::from_rgb(8, 11, 20), 0.62));
+                p.rect_filled(Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 1.0)), 0.0, Color32::from_white_alpha(26));
+                p.rect_filled(Rect::from_min_size(pos2(0.0, 1.0), vec2(1000.0, 26.0)), 0.0, Color32::from_white_alpha(6));
+                (Color32::from_white_alpha(22), 0)
+            } else {
+                p.rect_filled(bar, 0.0, BG);
+                p.rect_filled(Rect::from_min_size(pos2(0.0, 1.0), vec2(1000.0, 18.0)), 0.0, Color32::from_white_alpha(4));
+                (Color32::from_white_alpha(12), 0)
+            };
+            p.line_segment([pos2(0.0, TITLE_H - 0.5), pos2(1000.0, TITLE_H - 0.5)], Stroke::new(1.0, line));
+
+            // window title, centered
+            let title_col = if glass { Color32::from_rgb(196, 202, 222) } else { MUTED };
+            label(&p, pos2(500.0, TITLE_H * 0.5 - 0.5), Align2::CENTER_CENTER, "Axel Keys", medium(11.5), title_col);
+
+            // window buttons (right)
+            let btn_w = 44.0;
+            let btn_h = 28.0;
+            let by = (TITLE_H - btn_h) * 0.5;
+            let close = Rect::from_min_size(pos2(1000.0 - btn_w - 7.0, by), vec2(btn_w, btn_h));
+            let min = Rect::from_min_size(pos2(1000.0 - btn_w * 2.0 - 9.0, by), vec2(btn_w, btn_h));
+
+            // drag anywhere on the bar (buttons take priority below)
+            let drag = ui.interact(bar, Id::new("axel_titlebar_drag"), Sense::click_and_drag());
+            let mut start = drag.drag_started();
+            if let Some(pos) = drag.interact_pointer_pos() {
+                if close.contains(pos) || min.contains(pos) { start = false; }
+            }
+            if start {
+                ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+            }
+
+            let rmin = ui.interact(min, Id::new("axel_titlebar_min"), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
+            if rmin.hovered() {
+                p.rect_filled(min, cr(8.0), Color32::from_white_alpha(if glass { 30 } else { 16 }));
+            }
+            let mc = min.center();
+            p.line_segment([pos2(mc.x - 6.0, mc.y), pos2(mc.x + 6.0, mc.y)],
+                           Stroke::new(1.5, Color32::from_rgb(214, 218, 232)));
+            if rmin.clicked() {
+                ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+            }
+
+            let rclose = ui.interact(close, Id::new("axel_titlebar_close"), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
+            if rclose.hovered() {
+                p.rect_filled(close, cr(8.0), Color32::from_rgb(196, 44, 54));
+            }
+            let cc = close.center();
+            let xcol = if rclose.hovered() { Color32::WHITE } else { Color32::from_rgb(214, 218, 232) };
+            p.line_segment([pos2(cc.x - 5.5, cc.y - 5.5), pos2(cc.x + 5.5, cc.y + 5.5)], Stroke::new(1.5, xcol));
+            p.line_segment([pos2(cc.x - 5.5, cc.y + 5.5), pos2(cc.x + 5.5, cc.y - 5.5)], Stroke::new(1.5, xcol));
+            if rclose.clicked() {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+        });
+}

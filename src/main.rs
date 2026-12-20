@@ -1,4 +1,5 @@
 use eframe::egui::{self, *};
+use eframe::egui::emath::TSTransform;
 use std::sync::Arc;
 
 mod ui_kit;
@@ -74,6 +75,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         ctx.set_visuals(Visuals::dark());
         set_glass(self.glass);
+        ctx.set_transform_layer(LayerId::background(), TSTransform::from_translation(vec2(0.0, TITLE_H)));
         let side_fill = if self.glass { Color32::TRANSPARENT } else { SIDE_BG };
         let main_fill = if self.glass { Color32::TRANSPARENT } else { BG };
         SidePanel::left("sidebar").exact_width(230.0).resizable(false)
@@ -87,6 +89,7 @@ impl eframe::App for App {
             if self.glass { draw_glass_background(ui); }
             draw_section(ui, self, r);
         });
+        draw_titlebar(ctx);
     }
 }
 
@@ -110,9 +113,11 @@ fn main() -> eframe::Result<()> {
     }
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
-            .with_inner_size([1000.0, 660.0])
-            .with_min_inner_size([1000.0, 660.0])
-            .with_max_inner_size([1000.0, 660.0])
+            .with_inner_size([1000.0, 660.0 + TITLE_H])
+            .with_min_inner_size([1000.0, 660.0 + TITLE_H])
+            .with_max_inner_size([1000.0, 660.0 + TITLE_H])
+            .with_decorations(false)
+            .with_resizable(false)
             .with_title("Axel Keys"),
         ..Default::default()
     };
