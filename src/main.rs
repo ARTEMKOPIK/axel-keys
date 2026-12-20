@@ -6,6 +6,7 @@ use std::sync::Arc;
 mod ui_kit;
 mod sections;
 mod update;
+mod motion;
 use ui_kit::*;
 use sections::draw_section;
 
@@ -80,6 +81,8 @@ impl eframe::App for App {
         ctx.set_visuals(Visuals::dark());
         set_glass(self.glass);
         self.upd.start(ctx);
+        // Живые микродвижения: просим следующий кадр, пока окно открыто.
+        ctx.request_repaint_after(std::time::Duration::from_millis(motion::FRAME_MS));
         ctx.set_transform_layer(LayerId::background(), TSTransform::from_translation(vec2(0.0, TITLE_H)));
         let side_fill = if self.glass { Color32::TRANSPARENT } else { SIDE_BG };
         let main_fill = if self.glass { Color32::TRANSPARENT } else { BG };

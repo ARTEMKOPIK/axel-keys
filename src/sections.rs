@@ -91,7 +91,8 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
             label(p, pos2(field.left() + 18.0, field.center().y), Align2::LEFT_CENTER, "привет как", medium(13.0), TEXT);
             let typed_w = p.layout_no_wrap("привет как".to_owned(), medium(13.0), TEXT).size().x + 6.0;
             label(p, pos2(field.left() + 18.0 + typed_w, field.center().y), Align2::LEFT_CENTER, " дела?", medium(13.0), DIM);
-            p.rect_filled(Rect::from_min_size(pos2(field.left() + 18.0 + typed_w - 1.0, field.top() + 14.0), vec2(1.5, 20.0)), 0.0, ACCENT_BLUE);
+            let blink = 0.25 + 0.75 * crate::motion::blink(1.15, 0.55);
+            p.rect_filled(Rect::from_min_size(pos2(field.left() + 18.0 + typed_w - 1.0, field.top() + 14.0), vec2(1.5, 20.0)), 0.0, with_a(ACCENT_BLUE, blink));
             label(p, pos2(field.right() - 18.0, field.center().y), Align2::RIGHT_CENTER, "Tab  принять", medium(10.5), ACCENT_BLUE);
         }
     }
@@ -123,14 +124,16 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
             let prob: f32 = match ch {
                 'О' => 1.0, 'С' => 0.72, 'Н' => 0.56, 'Л' => 0.25, 'Т' => 0.18, 'А' => 0.12, _ => 0.03,
             };
+            // живые микродвижения: вероятные клавиши мягко дышат
+            let live = 0.80 + 0.20 * crate::motion::pulse(0.72, prob * 2.6 + rect.left() * 0.006);
             let p = ui.painter();
             if is_glass() {
-                let glow = with_a(Color32::from_rgb(92, 150, 255), 0.08 + 0.62 * prob);
+                let glow = with_a(Color32::from_rgb(92, 150, 255), (0.08 + 0.62 * prob) * live);
                 if prob > 0.5 {
-                    p.rect_filled(rect.expand(3.0), cr(10.0), with_a(Color32::from_rgb(100, 156, 255), 0.18 * prob));
+                    p.rect_filled(rect.expand(3.0 + 1.2 * live), cr(10.0), with_a(Color32::from_rgb(100, 156, 255), 0.18 * prob * live));
                 }
-                p.rect_filled(rect, cr(8.5), with_a(Color32::WHITE, 0.085 + 0.06 * prob));
-                p.rect_filled(rect, cr(8.5), with_a(Color32::from_rgb(92, 150, 255), 0.10 + 0.68 * prob));
+                p.rect_filled(rect, cr(8.5), with_a(Color32::WHITE, (0.085 + 0.06 * prob) * live));
+                p.rect_filled(rect, cr(8.5), with_a(Color32::from_rgb(92, 150, 255), (0.10 + 0.68 * prob) * live));
                 p.rect_stroke(rect, cr(8.5), Stroke::new(1.0, Color32::from_white_alpha(42 + (prob * 110.0) as u8)), StrokeKind::Inside);
                 let hl = Rect::from_min_size(pos2(rect.left() + 8.0, rect.top() + 1.0), vec2(rect.width() - 16.0, 1.1));
                 p.rect_filled(hl, cr(1.0), Color32::from_white_alpha(if prob > 0.5 { 155 } else { 75 }));
@@ -139,7 +142,7 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
                 continue;
             }
             let base = Color32::from_rgb(29, 29, 37);
-            let mut mix = 0.18 + 0.72 * prob;
+            let mut mix = (0.18 + 0.72 * prob) * live;
             if prob > 0.5 { mix = mix.min(0.95); }
             let fill = Color32::from_rgb(
                 (base.r() as f32 + (146.0 - base.r() as f32) * mix) as u8,
@@ -147,7 +150,7 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
                 (base.b() as f32 + (225.0 - base.b() as f32) * mix) as u8,
             );
             if prob > 0.5 {
-                p.rect_filled(rect.expand(3.0), cr(10.0), with_a(ACCENT_BLUE, 0.10 * prob));
+                p.rect_filled(rect.expand(3.2 + 1.0 * live), cr(10.0), with_a(ACCENT_BLUE, 0.13 * prob * live));
             }
             p.rect_filled(rect, cr(8.0), fill);
             p.rect_stroke(rect, cr(8.0), Stroke::new(1.0, Color32::from_white_alpha(12 + (prob * 32.0) as u8)), StrokeKind::Inside);
@@ -182,9 +185,13 @@ fn draw_main(ui: &mut Ui, app: &mut App) {
     let bar_w = 26.0;
     let chart_x0 = chart.left() + 52.0;
     let bx_gap = (W - 104.0 - 7.0 * bar_w) / 6.0;
+    // столбцы плавно вырастают при запуске, сегодняшний чуть дышит
+    let grow = crate::motion::ease_in(0.7);
+    let today = 1.0 + 0.06 * crate::motion::wave(0.6, 0.0);
     for (i, v) in data.iter().enumerate() {
         let x = chart_x0 + i as f32 * (bar_w + bx_gap);
-        let h = 10.0 + (v / max) * 34.0;
+        let full = 10.0 + (v / max) * 34.0;
+        let h = (full * grow * if i == 5 { today } else { 1.0 }).max(2.0);
         let top = chart.top() + 84.0 - h;
         let p = ui.painter();
         let bar = Rect::from_min_size(pos2(x, top), vec2(bar_w, h));
@@ -308,65 +315,81 @@ fn draw_preview(ui: &Ui, rect: Rect, app: &App, accent: Color32) {
     let pos = pos2(rect.center().x - size.x * 0.5, rect.center().y - size.y * 0.5 + 5.0);
     let tr = Rect::from_min_size(pos, size);
     let k = app.intensity.clamp(0.0, 1.0);
+    let tt = crate::motion::t();
     match app.anim {
-        0 => { // Блик
+        0 => { // Блик: блик пробегает по слову
             p.text(pos + vec2(0.0, 4.0), Align2::LEFT_TOP, word, semibold(54.0), with_a(accent, 0.22 * k));
             p.text(pos, Align2::LEFT_TOP, word, font, Color32::from_rgb(250, 250, 255));
-            // diagonal shimmer band
-            let center = tr.center();
-            let band = Rect::from_center_size(center + vec2(-34.0, 0.0), vec2(54.0, tr.height() + 20.0));
+            // diagonal shimmer band, скользящая слева направо и обратно
+            let sweep = crate::motion::orbit(0.32, 0.12);
+            let bx = tr.left() - 28.0 + sweep * (tr.width() + 56.0);
+            let band = Rect::from_center_size(pos2(bx, tr.center().y), vec2(54.0, tr.height() + 20.0));
             let off = 15.0;
             let pts = vec![
                 band.left_top() + vec2(off, 0.0), band.right_top() + vec2(off, 0.0),
                 band.right_bottom() + vec2(-off, 0.0), band.left_bottom() + vec2(-off, 0.0),
             ];
-            p.add(Shape::convex_polygon(pts, with_a(accent, 0.34 * k), Stroke::NONE));
-            draw_sparkle(p, tr.left_top() + vec2(-10.0, 12.0), 5.0, with_a(accent, 0.85 * k));
-            draw_sparkle(p, tr.right_top() + vec2(2.0, 2.0), 3.5, with_a(accent, 0.65 * k));
+            let clip = Rect::from_min_size(tr.min + vec2(-2.0, -4.0), tr.size() + vec2(4.0, 8.0));
+            p.with_clip_rect(clip).add(Shape::convex_polygon(pts, with_a(accent, 0.34 * k), Stroke::NONE));
+            let sp = 0.55 + 0.45 * crate::motion::pulse(0.8, 0.0);
+            draw_sparkle(p, tr.left_top() + vec2(-10.0, 12.0), 4.2 + 1.4 * sp, with_a(accent, 0.85 * k * sp));
+            draw_sparkle(p, tr.right_top() + vec2(2.0, 2.0), 3.0 + 1.0 * crate::motion::pulse(1.1, 1.4), with_a(accent, 0.65 * k));
         }
-        1 => { // Дух
-            p.circle_filled(tr.center(), 116.0, with_a(accent, 0.06 * k));
-            p.circle_filled(tr.center(), 86.0, with_a(accent, 0.09 * k));
-            p.text(pos + vec2(0.0, -2.0), Align2::LEFT_TOP, word, semibold(58.0), with_a(accent, 0.18 * k));
-            p.text(pos + vec2(0.0, 2.0), Align2::LEFT_TOP, word, semibold(55.0), with_a(accent, 0.38 * k));
+        1 => { // Дух: облако дышит
+            let br = crate::motion::breathe(0.45, 0.0);
+            let r1 = 106.0 + 14.0 * br;
+            let r2 = 78.0 + 11.0 * br;
+            p.circle_filled(tr.center(), r1, with_a(accent, (0.045 + 0.035 * br) * k));
+            p.circle_filled(tr.center(), r2, with_a(accent, (0.065 + 0.045 * br) * k));
+            p.text(pos + vec2(0.0, -2.0 - 1.5 * br), Align2::LEFT_TOP, word, semibold(58.0), with_a(accent, (0.12 + 0.10 * br) * k));
+            p.text(pos + vec2(0.0, 2.0 + 1.0 * br), Align2::LEFT_TOP, word, semibold(55.0), with_a(accent, 0.34 * k));
             p.text(pos, Align2::LEFT_TOP, word, font, Color32::from_rgb(247, 247, 255));
         }
-        2 => { // Волна
+        2 => { // Волна: линии бегут
             p.text(pos, Align2::LEFT_TOP, word, font, Color32::from_rgb(250, 250, 255));
             for phase in [0.0_f32, 1.7] {
+                let live = phase + tt * 2.1;
                 let pts: Vec<Pos2> = (0..=60).map(|i| {
                     let t = i as f32 / 60.0;
                     let x = tr.left() - 24.0 + t * (tr.width() + 48.0);
-                    let y = tr.bottom() + 2.0 + (t * 16.0 + phase).sin() * 4.5;
+                    let y = tr.bottom() + 2.0 + (t * 16.0 + live).sin() * (4.5 + 1.2 * crate::motion::wave(0.5, phase));
                     pos2(x, y)
                 }).collect();
                 p.add(Shape::line(pts, Stroke::new(if phase == 0.0 { 2.4 } else { 1.2 }, with_a(accent, if phase == 0.0 { 0.85 * k } else { 0.4 * k }))));
             }
-            p.rect_filled(Rect::from_center_size(tr.center() + vec2(0.0, -50.0), vec2(140.0, 2.0)), 1.0, with_a(accent, 0.3 * k));
+            let top_w = 140.0 + 18.0 * crate::motion::pulse(0.5, 0.3);
+            p.rect_filled(Rect::from_center_size(tr.center() + vec2(0.0, -50.0), vec2(top_w, 2.0)), 1.0, with_a(accent, 0.3 * k));
         }
-        3 => { // Сияние
+        3 => { // Сияние: кольца пульсируют
             let c = tr.center();
-            for (rad, a) in [(136.0, 0.16), (112.0, 0.28), (84.0, 0.50)] {
-                p.circle_filled(c, rad, with_a(accent, 0.035 * k * a * 3.0));
-                p.circle_stroke(c, rad, Stroke::new(1.0, with_a(accent, a * k * 0.65)));
+            let br = crate::motion::breathe(0.42, 0.5);
+            let sc = 0.93 + 0.11 * br;
+            let ap = 0.62 + 0.38 * br;
+            for (rad, a) in [(136.0_f32, 0.16_f32), (112.0, 0.28), (84.0, 0.50)] {
+                let rr = rad * sc;
+                p.circle_filled(c, rr, with_a(accent, 0.035 * k * a * 3.0 * ap));
+                p.circle_stroke(c, rr, Stroke::new(1.0, with_a(accent, a * k * 0.65 * ap)));
             }
             p.text(pos + vec2(0.0, 1.0), Align2::LEFT_TOP, word, semibold(56.0), with_a(accent, 0.42 * k));
             p.text(pos, Align2::LEFT_TOP, word, font, Color32::WHITE);
-            draw_sparkle(p, c + vec2(-84.0, -52.0), 5.0, with_a(accent, 0.9 * k));
-            draw_sparkle(p, c + vec2(86.0, 42.0), 4.0, with_a(accent, 0.8 * k));
+            let sp = 0.6 + 0.4 * crate::motion::pulse(0.7, 0.2);
+            draw_sparkle(p, c + vec2(-84.0, -52.0), 4.2 + 2.0 * sp, with_a(accent, 0.9 * k * sp));
+            draw_sparkle(p, c + vec2(86.0, 42.0), 3.5 + 1.5 * crate::motion::pulse(0.9, 1.1), with_a(accent, 0.8 * k));
         }
-        4 => { // Искры
+        4 => { // Искры: мерцают и медленно кружат
             p.text(pos + vec2(0.0, 2.0), Align2::LEFT_TOP, word, font.clone(), with_a(accent, 0.30 * k));
             p.text(pos, Align2::LEFT_TOP, word, font, Color32::from_rgb(250, 250, 255));
             let c = tr.center();
             for i in 0..42 {
                 let fi = i as f32;
-                let ang = fi * 2.39996;
-                let rad = 48.0 + ((i * 37) % 90) as f32;
+                let ang = fi * 2.39996 + tt * 0.28;
+                let drift = (tt * (0.5 + (i % 5) as f32 * 0.14) + fi).sin() * 9.0;
+                let rad = 48.0 + ((i * 37) % 90) as f32 + drift;
                 let pos = c + vec2(ang.cos() * (size.x * 0.56 + rad), ang.sin() * (30.0 + rad * 0.68));
                 if pos.x < rect.left() + 20.0 || pos.x > rect.right() - 20.0 || pos.y < rect.top() + 36.0 || pos.y > rect.bottom() - 14.0 { continue; }
                 let r = 1.0 + ((i * 7) % 5) as f32 * 0.55;
-                let a = (0.25 + 0.7 * k) * (0.35 + 0.65 * ((i % 5) as f32 / 4.0));
+                let tw = 0.55 + 0.45 * crate::motion::pulse(0.85 + (i % 7) as f32 * 0.08, fi);
+                let a = (0.25 + 0.7 * k) * (0.35 + 0.65 * ((i % 5) as f32 / 4.0)) * tw;
                 if i % 4 == 0 {
                     draw_sparkle(p, pos, 3.0 + r, with_a(accent, a));
                 } else {
@@ -495,7 +518,8 @@ fn draw_hints(ui: &mut Ui, app: &mut App) {
         label(p, pos2(demo.left() + 26.0, y), Align2::LEFT_CENTER, "привет как", semibold(26.0), TEXT);
         let typed_w = p.layout_no_wrap("привет как".to_owned(), semibold(26.0), TEXT).size().x + 10.0;
         label(p, pos2(demo.left() + 26.0 + typed_w, y), Align2::LEFT_CENTER, "дела?", semibold(26.0), DIM);
-        p.rect_filled(Rect::from_min_size(pos2(demo.left() + 26.0 + typed_w - 2.0, y - 18.0), vec2(1.8, 36.0)), 0.0, ACCENT_BLUE);
+        let blink = 0.25 + 0.75 * crate::motion::blink(1.15, 0.55);
+        p.rect_filled(Rect::from_min_size(pos2(demo.left() + 26.0 + typed_w - 2.0, y - 18.0), vec2(1.8, 36.0)), 0.0, with_a(ACCENT_BLUE, blink));
         let key = Rect::from_min_size(pos2(demo.right() - 106.0, y - 20.0), vec2(80.0, 36.0));
         p.rect_filled(key, cr(10.0), if is_glass() { with_a(Color32::WHITE, 0.10) } else { Color32::from_rgb(34, 34, 43) });
         p.rect_stroke(key, cr(10.0), Stroke::new(1.0, Color32::from_white_alpha(if is_glass() { 62 } else { 30 })), StrokeKind::Inside);

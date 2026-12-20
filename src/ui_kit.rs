@@ -32,11 +32,16 @@ pub fn draw_glass_background(ui: &Ui) {
     let p = ui.painter();
     let full = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 660.0));
     p.rect_filled(full, 0.0, Color32::from_rgb(8, 11, 20));
-    blob(p, pos2(120.0, 95.0), 390.0, Color32::from_rgb(54, 92, 255), 0.90);
-    blob(p, pos2(880.0, 180.0), 430.0, Color32::from_rgb(125, 68, 255), 0.72);
-    blob(p, pos2(105.0, 625.0), 370.0, Color32::from_rgb(0, 164, 184), 0.56);
-    blob(p, pos2(905.0, 595.0), 360.0, Color32::from_rgb(255, 74, 138), 0.42);
-    blob(p, pos2(520.0, 370.0), 330.0, Color32::from_rgb(37, 99, 235), 0.40);
+    let tt = crate::motion::t();
+    let drift = |i: usize| -> Vec2 {
+        let f = i as f32;
+        vec2((tt * 0.09 + f * 1.3).sin() * 16.0, (tt * 0.07 + f * 2.1).cos() * 11.0)
+    };
+    blob(p, pos2(120.0, 95.0) + drift(0), 390.0 + (tt * 0.17).sin() * 10.0, Color32::from_rgb(54, 92, 255), 0.90);
+    blob(p, pos2(880.0, 180.0) + drift(1), 430.0 + (tt * 0.13 + 1.0).sin() * 12.0, Color32::from_rgb(125, 68, 255), 0.72);
+    blob(p, pos2(105.0, 625.0) + drift(2), 370.0 + (tt * 0.15 + 2.0).sin() * 9.0, Color32::from_rgb(0, 164, 184), 0.56);
+    blob(p, pos2(905.0, 595.0) + drift(3), 360.0 + (tt * 0.11 + 3.0).sin() * 13.0, Color32::from_rgb(255, 74, 138), 0.42);
+    blob(p, pos2(520.0, 370.0) + drift(4), 330.0 + (tt * 0.19 + 4.0).sin() * 8.0, Color32::from_rgb(37, 99, 235), 0.40);
 
     // flowing liquid ribbons
     let ribbons = [
@@ -45,15 +50,19 @@ pub fn draw_glass_background(ui: &Ui) {
         (545.0, 54.0, 1.30, 4.0, Color32::from_rgb(45, 212, 191), 0.08),
         (190.0, 36.0, 1.80, 5.2, Color32::from_rgb(244, 114, 182), 0.07),
     ];
-    for (base, amp, freq, phase, color, alpha) in ribbons {
+    for (ri, (base, amp, freq, phase, color, alpha)) in ribbons.into_iter().enumerate() {
+        // ленты медленно текут: фаза волны смещается во времени
+        let live = phase + tt * (0.35 + 0.07 * ri as f32);
+        let lift = (tt * 0.21 + ri as f32 * 1.7).sin() * 7.0;
         let wave: Vec<Pos2> = (0..=80).map(|i| {
             let t = i as f32 / 80.0;
             let x = t * 1000.0;
-            let y = base + (t * freq * std::f32::consts::TAU + phase).sin() * amp
-                + (t * 2.4 + phase).cos() * amp * 0.28;
+            let y = base + lift + (t * freq * std::f32::consts::TAU + live).sin() * amp
+                + (t * 2.4 + live).cos() * amp * 0.28;
             pos2(x, y)
         }).collect();
-        p.add(Shape::line(wave.clone(), Stroke::new(26.0, with_a(color, alpha * 0.26))));
+        let shimmer = 0.72 + 0.28 * crate::motion::pulse(0.23 + 0.05 * ri as f32, phase);
+        p.add(Shape::line(wave.clone(), Stroke::new(26.0, with_a(color, alpha * 0.26 * shimmer))));
         p.add(Shape::line(wave.clone(), Stroke::new(9.0, with_a(color, alpha * 0.55))));
         p.add(Shape::line(wave, Stroke::new(1.6, with_a(Color32::from_rgb(235, 245, 255), alpha * 0.95))));
     }
@@ -64,7 +73,10 @@ pub fn draw_glass_background(ui: &Ui) {
         let x = (fi * 197.3 + 31.0) % 1000.0;
         let y = (fi * 83.7 + 17.0) % 660.0;
         let r = 0.6 + (i % 3) as f32 * 0.45;
-        let a = 0.10 + ((i * 13) % 7) as f32 * 0.025;
+        let twinkle = 0.65 + 0.35 * crate::motion::pulse(0.35 + (i % 5) as f32 * 0.08, i as f32 * 0.9);
+        let a = (0.10 + ((i * 13) % 7) as f32 * 0.025) * twinkle;
+        let x = x + crate::motion::wave(0.12, i as f32 * 0.4) * 5.0;
+        let y = y + crate::motion::wave(0.10, i as f32 * 0.7) * 4.0;
         p.circle_filled(pos2(x, y), r, with_a(Color32::WHITE, a));
     }
 }
@@ -366,7 +378,9 @@ pub fn draw_sidebar(ui: &mut Ui, app: &mut crate::App) {
     p.rect_filled(logo, cr(11.0), Color32::WHITE);
     label(p, logo.center(), Align2::CENTER_CENTER, "A", bold(22.0), Color32::from_rgb(12, 12, 15));
     label(p, pos2(68.0, 34.0), Align2::LEFT_CENTER, "Axel Keys", semibold(16.0), TEXT);
-    p.circle_filled(pos2(72.0, 51.0), 3.0, Color32::from_rgb(82, 214, 130));
+    let live = crate::motion::pulse(0.55, 0.0);
+    p.circle_filled(pos2(72.0, 51.0), 4.8 + live * 1.6, with_a(Color32::from_rgb(82, 214, 130), 0.14 + 0.10 * live));
+    p.circle_filled(pos2(72.0, 51.0), 3.0, with_a(Color32::from_rgb(82, 214, 130), 0.78 + 0.22 * live));
     label(p, pos2(80.0, 51.5), Align2::LEFT_CENTER, "работает", medium(10.5), MUTED);
 
     let items = [
@@ -393,8 +407,10 @@ pub fn draw_sidebar(ui: &mut Ui, app: &mut crate::App) {
                 p.rect_filled(Rect::from_min_size(rect.min + vec2(12.0, 1.0), vec2(rect.width() - 24.0, 1.2)), cr(1.0), Color32::from_white_alpha(120));
                 p.rect_stroke(rect, cr(11.0), Stroke::new(1.1, Color32::from_white_alpha(62)), StrokeKind::Inside);
             } else {
-                p.rect_filled(rect, cr(10.0), Color32::from_rgba_unmultiplied(255, 255, 255, 26));
-                p.rect_stroke(rect, cr(10.0), Stroke::new(1.0, Color32::from_white_alpha(20)), StrokeKind::Inside);
+                let live = crate::motion::pulse(0.4, i as f32 * 0.05);
+                p.rect_filled(rect, cr(10.0), Color32::from_rgba_unmultiplied(255, 255, 255, 23 + (live * 5.0) as u8));
+                p.rect_stroke(rect, cr(10.0), Stroke::new(1.0, Color32::from_white_alpha(17 + (live * 6.0) as u8)), StrokeKind::Inside);
+                p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(2.4, rect.height() - 12.0)), cr(1.0), with_a(ACCENT_BLUE, 0.55 + 0.35 * live));
             }
         } else if resp.hovered() {
             p.rect_filled(rect, cr(10.0), Color32::from_white_alpha(7));
