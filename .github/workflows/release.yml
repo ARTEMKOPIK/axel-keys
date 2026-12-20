@@ -106,6 +106,8 @@ jobs:
       - name: Publish latest.json
         shell: bash
         env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: utf-8
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.bump.outputs.tag }}
           VER: ${{ needs.bump.outputs.version }}
@@ -131,7 +133,7 @@ jobs:
           }
           with open("dist/latest.json", "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
-          print(json.dumps(data, ensure_ascii=False)[:400])
+          print(json.dumps(data, ensure_ascii=True)[:400])
           PY
           cat dist/latest.json
           gh release upload "$TAG" dist/latest.json --repo "$GITHUB_REPOSITORY" --clobber
