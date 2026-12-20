@@ -1,3 +1,4 @@
+#![windows_subsystem = "windows"]
 use eframe::egui::{self, *};
 use eframe::egui::emath::TSTransform;
 use std::sync::Arc;
