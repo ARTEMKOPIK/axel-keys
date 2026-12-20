@@ -763,7 +763,9 @@ fn draw_system(ui: &mut Ui, app: &mut App) {
     {
         let auto_r = Rect::from_min_size(pos2(uc.right() - 58.0, uc.top() + 109.0), vec2(40.0, 22.0));
         let mut auto_on = ust.auto_update;
-        if switch(ui, auto_r, &mut auto_on) {
+        let before = auto_on;
+        switch(ui, auto_r, &mut auto_on);
+        if auto_on != before {
             app.upd.set_auto_update(auto_on);
         }
         let p = ui.painter();
