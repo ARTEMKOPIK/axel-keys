@@ -676,7 +676,7 @@ fn draw_system(ui: &mut Ui, app: &mut App) {
         p.rect_filled(logo, cr(13.0), Color32::WHITE);
         label(p, logo.center(), Align2::CENTER_CENTER, "A", bold(27.0), Color32::from_rgb(12, 12, 15));
         label(p, pos2(logo.right() + 16.0, ver.top() + 42.0), Align2::LEFT_CENTER, "Axel Keys", semibold(15.5), TEXT);
-        label(p, pos2(logo.right() + 16.0, ver.top() + 63.0), Align2::LEFT_CENTER, "Версия 1.2.0", regular(11.0), MUTED);
+        label(p, pos2(logo.right() + 16.0, ver.top() + 63.0), Align2::LEFT_CENTER, &format!("Версия {}", env!("CARGO_PKG_VERSION")), regular(11.0), MUTED);
         let b = Rect::from_min_size(pos2(ver.right() - 112.0, ver.top() + 39.0), vec2(92.0, 34.0));
         if button(ui, b, "Выход", BtnKind::Danger) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -688,6 +688,6 @@ fn draw_system(ui: &mut Ui, app: &mut App) {
         label(p, pos2(bottom.left() + 4.0, bottom.center().y), Align2::LEFT_CENTER,
               "Все данные хранятся только на этом компьютере.", regular(10.5), DIM);
         label(p, pos2(bottom.right() - 4.0, bottom.center().y), Align2::RIGHT_CENTER,
-              "Сборка 1.2.0 · Windows / Linux", regular(10.5), DIM);
+              &format!("Сборка {} · Windows / Linux", env!("CARGO_PKG_VERSION")), regular(10.5), DIM);
     }
 }
