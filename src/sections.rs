@@ -788,4 +788,3 @@ fn relative_time(ts: i64) -> String {
     else if d < 86400 { format!("{} ч назад", d / 3600) }
     else { format!("{} дн назад", d / 86400) }
 }
-}
